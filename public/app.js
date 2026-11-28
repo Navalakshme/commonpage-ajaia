@@ -1,5 +1,8 @@
+import { pagedEditor } from './pagination.js';
+
 const $ = id => document.getElementById(id);
 const editor = $('content');
+const pagination = pagedEditor(editor);
 const title = $('title');
 const profile = $('profile');
 const status = $('status');
@@ -138,7 +141,7 @@ function setActive(doc) {
   if (doc) {
     localStorage.setItem(locationKey(user), doc.id);
     title.value = doc.title;
-    editor.replaceChildren(...doc.content.map(renderNode));
+    pagination.reset(doc.content.map(renderNode));
     $('badge').textContent = doc.access === 'owner' ? 'Owned by you' : 'Shared with you';
     $('owner-meta').textContent = doc.access === 'owner' ? '' : 'Owner · ' + people.find(person => person.id === doc.owner)?.name;
     setStatus('Saved', 'saved');
@@ -161,7 +164,7 @@ function showSaveFailure(error, session) {
 async function persist(session) {
   const edits = session.edits;
   const value = title.value.trim();
-  const content = [...editor.childNodes].flatMap(serializeNode);
+  const content = pagination.contentNodes().flatMap(serializeNode);
   setStatus('Saving…');
   try {
     const { document: saved } = await request('documents/' + session.doc.id, 'PUT', {
@@ -288,13 +291,16 @@ function updateToolbar() {
 
 function command(name, value) {
   if (!active || switching) return;
-  editor.focus();
+  const container = selection?.startContainer;
+  const target = (container?.nodeType === Node.ELEMENT_NODE ? container : container?.parentElement)?.closest('.editor');
+  (target && editor.contains(target) ? target : pagination.focusPage())?.focus();
   if (selection && editor.contains(selection.commonAncestorContainer)) {
     const current = window.getSelection();
     current.removeAllRanges();
     current.addRange(selection);
   }
   document.execCommand(name, false, value);
+  pagination.reflow();
   rememberSelection();
   updateToolbar();
   if (name === 'formatBlock' || name.startsWith('insert') || name === 'undo' || name === 'redo' || !window.getSelection().isCollapsed) edited();
@@ -405,10 +411,30 @@ title.addEventListener('keydown', event => {
   if (event.key === 'Enter') {
     event.preventDefault();
     saveDocument();
-    editor.focus();
+    pagination.focusPage()?.focus();
   }
 });
-editor.addEventListener('input', edited);
+function editedPage() {
+  pagination.reflow();
+  rememberSelection();
+  edited();
+}
+
+editor.addEventListener('input', event => {
+  if (!event.isComposing) editedPage();
+});
+editor.addEventListener('compositionend', editedPage);
+editor.addEventListener('keydown', event => {
+  if (pagination.edge(event)) editedPage();
+});
+let pageWidth;
+new ResizeObserver(entries => {
+  const width = entries[0].contentRect.width;
+  if (width && width !== pageWidth) {
+    pageWidth = width;
+    if (active) pagination.reflow();
+  }
+}).observe(editor);
 editor.addEventListener('paste', event => {
   event.preventDefault();
   document.execCommand('insertText', false, event.clipboardData.getData('text/plain'));

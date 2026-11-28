@@ -76,9 +76,10 @@ select { background: transparent; }
 .toolbar button:hover, .toolbar button[aria-pressed="true"] { background: var(--accent-soft); color: #412b9c; }
 .block-style { height: 33px; border: 0; border-radius: 6px; padding: 0 4px; font-weight: 600; font-size: .85rem; }
 .divider { align-self: stretch; width: 1px; margin: 4px 3px; background: var(--line); }
-.sheet { border-radius: 12px; border: 1px solid var(--line); min-height: 480px; background: white; box-shadow: 0 8px 30px #372b4e0b; }
-.editor { border-radius: inherit; min-height: 480px; padding: clamp(23px, 5vw, 58px); font-size: 1rem; line-height: 1.7; color: #302a42; overflow-wrap: anywhere; white-space: pre-wrap; }
-.editor:focus { outline: 2px solid #a28be9; outline-offset: 1px; }
+.pages { display: grid; justify-items: center; gap: 20px; }
+.sheet { box-sizing: border-box; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); width: min(210mm, 100%); aspect-ratio: 210 / 297; scroll-margin-top: 130px; padding: clamp(21px, 5vw, 58px); border-radius: 5px; border: 1px solid var(--line); background: white; box-shadow: 0 8px 30px #372b4e0b; }
+.editor { display: flow-root; overflow: clip; outline: none; font-size: 1rem; line-height: 1.7; color: #302a42; overflow-wrap: anywhere; white-space: pre-wrap; }
+.sheet:focus-within { border-color: #b2a3de; }
 .editor:empty::before { content: 'Start writing…'; color: var(--muted); pointer-events: none; }
 .editor h2 { font-size: 1.9rem; margin: 0 0 .6em; letter-spacing: -.035em; color: var(--ink); line-height: 1.2; }
 .editor h3 { font-size: 1.2rem; color: var(--ink); margin: 1.15em 0 .35em; }

@@ -12,6 +12,10 @@ Commonpage focuses on one round trip: write a document, save it, give an editor 
 - After a short pause in editing, the client saves the current title and content in one request. A manual Save uses the same path. The update checks the version and current access in the same SQL statement. A stale save returns a conflict, keeps the local draft on screen, and offers to reload the saved copy.
 - The browser reads uploaded text as UTF-8 and sends the filename and content to the API. The API validates both, converts supported Markdown syntax, and inserts a new document. There is no separate file bucket for imported text.
 
+## Page layout
+
+The browser lays out content in fixed A4-proportioned sheets and reflows it as you edit or resize the viewport. When a paragraph or list crosses a page boundary, the client rejoins its parts before saving so the stored document keeps its original structure.
+
 ## Email invitations
 
 The **Email workspace** uses its own member, document, share, invitation, and session tables. The mock reviewer profiles continue to use the seeded demo tables. The two modes use separate access paths.
@@ -22,7 +26,7 @@ Access is based on possession of the invitation link. The email assigned to the 
 
 ## Deployment
 
-Vercel builds the browser app from the private GitHub repository’s `main` branch. Its same-origin `/api/*` routes forward to the existing Cloudflare Worker and D1 database. This keeps the persisted data in place. Local development serves the same code against SQLite and applies both migrations on startup.
+Vercel builds the browser app from the public GitHub repository’s `main` branch. Its same-origin `/api/*` routes forward to the existing Cloudflare Worker and D1 database. This keeps the persisted data in place. Local development serves the same code against SQLite and applies both migrations on startup.
 
 ## Tradeoffs and next steps
 

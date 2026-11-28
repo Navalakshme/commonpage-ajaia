@@ -91,6 +91,6 @@ test('static app serves an editor with restrictive content headers', async () =>
   const response = await app.fetch(new Request('http://localhost/'), {});
   assert.equal(response.status, 200);
   assert.match(response.headers.get('content-security-policy'), /frame-ancestors 'none'/);
-  assert.match(await response.text(), /aria-label="Document content"/);
+  assert.match(await response.text(), /aria-label="Document pages"/);
   assert.equal((await app.fetch(new Request('http://localhost/missing'), {})).status, 404);
 });
