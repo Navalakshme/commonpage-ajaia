@@ -2,6 +2,8 @@
 
 Commonpage is a small full-stack document workspace for creating, formatting, importing, and sharing team documents. It was built for the Ajaia LLC AI-Native Full Stack Developer assignment.
 
+[Open the live workspace](https://commonpage-ajaia-nava.pinkcorgi18.chatgpt.site)
+
 ## Run locally
 
 Use Node.js 22.13 or newer. The application has no third-party runtime dependencies.
@@ -10,7 +12,7 @@ Use Node.js 22.13 or newer. The application has no third-party runtime dependenc
 npm start
 ```
 
-Open http://127.0.0.1:3000 in Chrome, Edge, or another current desktop browser. The server initializes SQLite on first run. Its default database is `.data/commonpage.sqlite`. Set `DATABASE_PATH` for a different file or `PORT` for a different port.
+Open http://127.0.0.1:3000 in Chrome, Edge, or another current desktop browser. On Windows, use `npm.cmd start` or `node server/local.mjs` if PowerShell blocks the npm script shim. The server initializes SQLite on first run. Its default database is `.data/commonpage.sqlite`. Set `DATABASE_PATH` for a different file or `PORT` for a different port.
 
 ```sh
 npm test
