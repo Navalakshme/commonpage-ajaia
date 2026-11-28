@@ -1,0 +1,464 @@
+const $ = id => document.getElementById(id);
+const editor = $('content');
+const title = $('title');
+const profile = $('profile');
+const status = $('status');
+const allowedTags = new Set(['p', 'div', 'br', 'strong', 'em', 'u', 'h2', 'h3', 'ul', 'ol', 'li']);
+const aliases = { b: 'strong', i: 'em' };
+const demo = new URLSearchParams(location.hash.slice(1));
+const workspacePattern = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
+const storedWorkspace = localStorage.getItem('commonpage.workspace');
+const workspace = [demo.get('workspace'), storedWorkspace].find(value => workspacePattern.test(value ?? ''))
+  ?? crypto.randomUUID();
+localStorage.setItem('commonpage.workspace', workspace);
+if (demo.has('workspace')) history.replaceState(null, '', location.pathname + location.search);
+
+let user = localStorage.getItem('commonpage.user');
+if (![...profile.options].some(option => option.value === user)) user = 'alex';
+let people = [];
+let documents = [];
+let active = null;
+let switching = false;
+let autosave;
+let selection;
+let shareBusy = false;
+const locationKey = identity => 'commonpage.document.' + workspace + '.' + identity;
+
+function createElement(tag, className, text) {
+  const element = document.createElement(tag);
+  if (className) element.className = className;
+  if (text !== undefined) element.textContent = text;
+  return element;
+}
+
+async function request(endpoint, method = 'GET', data, identity = user) {
+  const headers = { 'X-Workspace': workspace, 'X-Demo-User': identity };
+  if (data !== undefined) headers['Content-Type'] = 'application/json';
+  const response = await fetch('/api/' + endpoint, {
+    method,
+    headers,
+    body: data === undefined ? undefined : JSON.stringify(data)
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw Object.assign(new Error(payload.error ?? 'Could not reach the workspace. Try again.'), { status: response.status });
+  }
+  return payload;
+}
+
+function setStatus(message, kind = '') {
+  status.textContent = message;
+  status.dataset.kind = kind;
+}
+
+function notice(message, options = {}) {
+  $('notice-text').textContent = message;
+  $('notice').hidden = !message;
+  $('notice').dataset.error = String(Boolean(options.error));
+  $('retry').hidden = !options.retry;
+  $('reload').hidden = !options.reload;
+}
+
+function emptyState(heading, details, canCreate = false) {
+  $('empty-title').textContent = heading;
+  $('empty-description').textContent = details;
+  $('empty-create').hidden = !canCreate;
+}
+
+function renderList() {
+  for (const [role, id, fallback] of [
+    ['owner', 'owned', 'No documents yet'],
+    ['editor', 'shared', 'No shared documents yet']
+  ]) {
+    const section = $(id);
+    const items = documents.filter(doc => doc.access === role);
+    $(id + '-count').textContent = items.length;
+    section.replaceChildren();
+    if (!items.length) section.append(createElement('li', 'empty-list', fallback));
+    for (const doc of items) {
+      const item = createElement('li');
+      const button = createElement('button', 'doc-item');
+      button.type = 'button';
+      button.dataset.id = doc.id;
+      if (doc.id === active?.doc.id) button.setAttribute('aria-current', 'page');
+      const icon = createElement('span', 'doc-icon');
+      icon.setAttribute('aria-hidden', 'true');
+      button.append(icon, createElement('span', '', doc.title));
+      item.append(button);
+      section.append(item);
+    }
+  }
+}
+
+function renderNode(node) {
+  if (typeof node === 'string') return document.createTextNode(node);
+  const [tag, ...children] = node;
+  if (!allowedTags.has(tag)) return document.createTextNode('');
+  const element = document.createElement(tag);
+  element.append(...children.map(renderNode));
+  return element;
+}
+
+function serializeNode(node) {
+  if (node.nodeType === Node.TEXT_NODE) return [node.data];
+  if (node.nodeType !== Node.ELEMENT_NODE) return [];
+  const name = node.localName;
+  const tag = aliases[name] ?? name;
+  const children = [...node.childNodes].flatMap(serializeNode);
+  if (tag === 'br') return [['br']];
+  if (allowedTags.has(tag)) return [[tag, ...children]];
+  if (name === 'span') {
+    let content = children;
+    if (/bold|[6-9]00/.test(node.style.fontWeight)) content = [['strong', ...content]];
+    if (node.style.fontStyle === 'italic') content = [['em', ...content]];
+    if (/underline/.test(node.style.textDecoration)) content = [['u', ...content]];
+    return content;
+  }
+  return children;
+}
+
+function updateWords() {
+  const plainText = editor.innerText.trim();
+  const count = plainText ? plainText.split(/\s+/u).length : 0;
+  $('words').textContent = count + (count === 1 ? ' word' : ' words');
+}
+
+function setActive(doc) {
+  clearTimeout(autosave);
+  selection = undefined;
+  active = doc ? { doc, edits: 0, saved: 0, flight: null, conflict: false } : null;
+  $('editor-view').hidden = !doc;
+  $('empty').hidden = Boolean(doc);
+  $('save').hidden = !doc;
+  $('share').hidden = doc?.access !== 'owner';
+  $('breadcrumb').textContent = doc?.title ?? 'Documents';
+  if (doc) {
+    localStorage.setItem(locationKey(user), doc.id);
+    title.value = doc.title;
+    editor.replaceChildren(...doc.content.map(renderNode));
+    $('badge').textContent = doc.access === 'owner' ? 'Owned by you' : 'Shared with you';
+    $('owner-meta').textContent = doc.access === 'owner' ? '' : 'Owner · ' + people.find(person => person.id === doc.owner)?.name;
+    setStatus('Saved', 'saved');
+    updateWords();
+  } else {
+    editor.replaceChildren();
+    setStatus('');
+    emptyState('Start with a document', 'Create a new document, import a file, or open a document shared with this profile.', true);
+  }
+  renderList();
+  updateToolbar();
+}
+
+function showSaveFailure(error, session) {
+  session.conflict = error.status === 409;
+  setStatus(session.conflict ? 'Save conflict' : 'Save failed', 'error');
+  notice(error.message, { error: true, reload: session.conflict, retry: !session.conflict });
+}
+
+async function persist(session) {
+  const edits = session.edits;
+  const value = title.value.trim();
+  const content = [...editor.childNodes].flatMap(serializeNode);
+  setStatus('Saving…');
+  try {
+    const { document: saved } = await request('documents/' + session.doc.id, 'PUT', {
+      title: value, content, version: session.doc.version
+    });
+    session.doc = saved;
+    session.saved = edits;
+    documents = documents.map(doc => doc.id === saved.id ? saved : doc)
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    $('breadcrumb').textContent = saved.title;
+    renderList();
+    setStatus(session.saved === session.edits ? 'Saved' : 'Unsaved changes', session.saved === session.edits ? 'saved' : '');
+    notice('');
+    return true;
+  } catch (error) {
+    showSaveFailure(error, session);
+    return false;
+  }
+}
+
+async function saveDocument() {
+  clearTimeout(autosave);
+  const session = active;
+  if (!session) return true;
+  if (session.conflict) return false;
+  while (active === session && session.saved !== session.edits) {
+    if (!session.flight) {
+      session.flight = persist(session).finally(() => { session.flight = null; });
+    }
+    if (!await session.flight) return false;
+  }
+  return true;
+}
+
+function edited() {
+  if (!active || switching) return;
+  active.edits++;
+  updateWords();
+  if (active.conflict) return;
+  setStatus('Unsaved changes');
+  clearTimeout(autosave);
+  if (title.value.trim()) autosave = setTimeout(saveDocument, 720);
+}
+
+async function transition(action, { preserveDraft = true } = {}) {
+  if (switching) return;
+  switching = true;
+  profile.disabled = true;
+  $('editor-view').inert = true;
+  $('create').disabled = true;
+  $('import').disabled = true;
+  try {
+    if (preserveDraft && !await saveDocument() && !confirm('Your changes could not be saved. Leave this document and discard the local draft?')) return;
+    notice('');
+    await action();
+  } catch (error) {
+    if (!active) emptyState('Could not open the workspace', 'Refresh the page to reconnect.');
+    notice(error.message, { error: true });
+  } finally {
+    switching = false;
+    profile.value = user;
+    profile.disabled = false;
+    $('editor-view').inert = false;
+    $('create').disabled = false;
+    $('import').disabled = false;
+  }
+}
+
+async function openWorkspace(identity, preferred, requestedLink = false) {
+  const list = await request('documents', 'GET', undefined, identity);
+  const next = [preferred, localStorage.getItem(locationKey(identity)), list.documents[0]?.id]
+    .find(id => list.documents.some(doc => doc.id === id));
+  const record = next ? (await request('documents/' + next, 'GET', undefined, identity)).document : null;
+  user = identity;
+  localStorage.setItem('commonpage.user', user);
+  people = list.people;
+  documents = list.documents;
+  profile.value = user;
+  $('avatar').textContent = people.find(person => person.id === user).initials;
+  setActive(record);
+  if (requestedLink && preferred !== next) {
+    notice('This profile cannot open the linked document. Choose the invited profile in the sidebar.');
+  }
+}
+
+function toggleSidebar(open) {
+  $('sidebar').classList.toggle('open', open);
+  $('sidebar-toggle').setAttribute('aria-expanded', String(open));
+  $('sidebar-toggle').setAttribute('aria-label', open ? 'Close documents' : 'Open documents');
+}
+
+function createDocument() {
+  return transition(async () => {
+    const { document: doc } = await request('documents', 'POST', {});
+    documents.unshift(doc);
+    setActive(doc);
+    toggleSidebar(false);
+  }).then(() => {
+    if (active?.doc.title === 'Untitled document' && !switching) title.select();
+  });
+}
+
+function rememberSelection() {
+  const current = window.getSelection();
+  if (current.rangeCount && editor.contains(current.getRangeAt(0).commonAncestorContainer)) {
+    selection = current.getRangeAt(0).cloneRange();
+  }
+}
+
+function updateToolbar() {
+  const current = window.getSelection();
+  const inside = current.rangeCount && editor.contains(current.getRangeAt(0).commonAncestorContainer);
+  for (const button of document.querySelectorAll('[data-toggle]')) {
+    button.setAttribute('aria-pressed', String(Boolean(inside && document.queryCommandState(button.dataset.command))));
+  }
+  const block = inside ? String(document.queryCommandValue('formatBlock')).toLowerCase() : '';
+  $('block-style').value = ['h2', 'h3'].includes(block) ? block : 'p';
+}
+
+function command(name, value) {
+  if (!active || switching) return;
+  editor.focus();
+  if (selection && editor.contains(selection.commonAncestorContainer)) {
+    const current = window.getSelection();
+    current.removeAllRanges();
+    current.addRange(selection);
+  }
+  document.execCommand(name, false, value);
+  rememberSelection();
+  updateToolbar();
+  if (name === 'formatBlock' || name.startsWith('insert') || name === 'undo' || name === 'redo' || !window.getSelection().isCollapsed) edited();
+}
+
+function renderMembers(members) {
+  const owner = people.find(person => person.id === user);
+  $('share-owner').replaceChildren(
+    createElement('span', 'avatar', owner.initials),
+    createElement('strong', '', owner.name),
+    createElement('span', 'person-role', 'Owner')
+  );
+  $('members').replaceChildren();
+  $('member-select').replaceChildren();
+  for (const person of people.filter(person => person.id !== user)) {
+    if (members.includes(person.id)) {
+      const row = createElement('li', 'person-row');
+      const revoke = createElement('button', 'outline compact', 'Remove');
+      revoke.type = 'button';
+      revoke.dataset.member = person.id;
+      revoke.setAttribute('aria-label', 'Remove access for ' + person.name);
+      row.append(createElement('span', 'avatar', person.initials), createElement('span', '', person.name),
+        createElement('span', 'person-role', 'Editor'), revoke);
+      $('members').append(row);
+    } else {
+      const option = createElement('option', '', person.name);
+      option.value = person.id;
+      $('member-select').append(option);
+    }
+  }
+  $('share-form').hidden = !$('member-select').options.length;
+}
+
+function shareFeedback(message, error = false) {
+  $('share-feedback').textContent = message;
+  $('share-feedback').dataset.error = String(error);
+}
+
+async function shareAction(method, member) {
+  if (shareBusy || active?.doc.access !== 'owner') return;
+  shareBusy = true;
+  const dialog = $('share-dialog');
+  const buttons = [...dialog.querySelectorAll('button:not(#close-share)')];
+  buttons.forEach(button => { button.disabled = true; });
+  try {
+    const { members } = await request('documents/' + active.doc.id + '/shares', method, member ? { member } : undefined);
+    renderMembers(members);
+    if (member) shareFeedback(method === 'PUT' ? 'Editor access granted.' : 'Access removed.');
+  } catch (error) {
+    shareFeedback(error.message, true);
+  } finally {
+    shareBusy = false;
+    buttons.forEach(button => { button.disabled = false; });
+  }
+}
+
+$('documents').addEventListener('click', event => {
+  const button = event.target.closest('[data-id]');
+  if (!button) return;
+  if (button.dataset.id === active?.doc.id) {
+    toggleSidebar(false);
+    return;
+  }
+  transition(async () => {
+    const { document: doc } = await request('documents/' + button.dataset.id);
+    setActive(doc);
+    toggleSidebar(false);
+  });
+});
+profile.addEventListener('change', () => {
+  const selected = profile.value;
+  transition(() => openWorkspace(selected, active?.doc.id));
+});
+$('sidebar-toggle').addEventListener('click', () => toggleSidebar(!$('sidebar').classList.contains('open')));
+$('create').addEventListener('click', createDocument);
+$('empty-create').addEventListener('click', createDocument);
+$('import').addEventListener('click', () => $('file').click());
+$('file').addEventListener('change', event => {
+  const [file] = event.target.files;
+  event.target.value = '';
+  if (!file) return;
+  transition(async () => {
+    if (!/\.(txt|md)$/i.test(file.name)) throw new Error('Choose a .txt or .md file.');
+    if (file.size > 65_536) throw new Error('Files must be 64 KB or smaller.');
+    let text;
+    try {
+      text = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
+    } catch {
+      throw new Error('Save the file as UTF-8 and try again.');
+    }
+    const { document: doc } = await request('import', 'POST', { filename: file.name, text });
+    documents.unshift(doc);
+    setActive(doc);
+    toggleSidebar(false);
+    notice('Imported ' + file.name + ' as a new document.');
+  });
+});
+title.addEventListener('input', edited);
+title.addEventListener('keydown', event => {
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    saveDocument();
+    editor.focus();
+  }
+});
+editor.addEventListener('input', edited);
+editor.addEventListener('paste', event => {
+  event.preventDefault();
+  document.execCommand('insertText', false, event.clipboardData.getData('text/plain'));
+});
+editor.addEventListener('drop', event => event.preventDefault());
+document.addEventListener('selectionchange', () => {
+  rememberSelection();
+  if (document.activeElement !== $('block-style')) updateToolbar();
+});
+for (const button of document.querySelectorAll('[data-command]')) {
+  button.addEventListener('mousedown', event => event.preventDefault());
+  button.addEventListener('click', () => command(button.dataset.command));
+}
+$('block-style').addEventListener('change', event => command('formatBlock', event.target.value));
+$('save').addEventListener('click', saveDocument);
+$('retry').addEventListener('click', saveDocument);
+$('reload').addEventListener('click', () => {
+  if (confirm('Reload the saved copy and discard this local draft?')) {
+    transition(async () => {
+      const { document: doc } = await request('documents/' + active.doc.id);
+      setActive(doc);
+    }, { preserveDraft: false });
+  }
+});
+$('close-notice').addEventListener('click', () => notice(''));
+document.addEventListener('keydown', event => {
+  if (active && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+    event.preventDefault();
+    saveDocument();
+  }
+});
+window.addEventListener('beforeunload', event => {
+  if (active && active.edits !== active.saved) {
+    event.preventDefault();
+    event.returnValue = true;
+  }
+});
+$('share').addEventListener('click', async () => {
+  if (switching || !await saveDocument() || active?.doc.access !== 'owner') return;
+  $('share-title').textContent = active.doc.title;
+  $('members').replaceChildren();
+  $('share-owner').replaceChildren();
+  $('share-form').hidden = true;
+  shareFeedback('Loading access…');
+  $('share-dialog').showModal();
+  await shareAction('GET');
+  if ($('share-feedback').textContent === 'Loading access…') shareFeedback('');
+});
+$('close-share').addEventListener('click', () => $('share-dialog').close());
+$('share-form').addEventListener('submit', event => {
+  event.preventDefault();
+  shareAction('PUT', $('member-select').value);
+});
+$('members').addEventListener('click', event => {
+  const button = event.target.closest('[data-member]');
+  if (button) shareAction('DELETE', button.dataset.member);
+});
+$('copy-link').addEventListener('click', async () => {
+  const url = new URL(location.pathname, location.origin);
+  url.hash = new URLSearchParams({ workspace, doc: active.doc.id }).toString();
+  try {
+    await navigator.clipboard.writeText(url.href);
+    shareFeedback('Review link copied.');
+  } catch {
+    window.prompt('Copy this review link', url.href);
+  }
+});
+
+transition(() => openWorkspace(user, demo.get('doc'), demo.has('doc')));

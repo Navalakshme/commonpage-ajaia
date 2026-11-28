@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Create, edit, and share documents in a small team workspace.">
+  <meta name="theme-color" content="#f8f8fc">
+  <title>Commonpage · Document workspace</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <aside class="sidebar" id="sidebar" aria-label="Workspace">
+    <div class="brand"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><div><strong>Commonpage</strong><span>Document workspace</span></div></div>
+    <div class="create-actions">
+      <button id="create" class="primary"><span class="plus" aria-hidden="true">+</span> New document</button>
+      <button id="import" class="outline"><span class="upload-icon" aria-hidden="true">↑</span> Import file</button>
+      <input id="file" type="file" accept=".txt,.md,text/plain,text/markdown" hidden>
+      <p class="file-hint">.txt or .md · up to 64 KB</p>
+    </div>
+    <nav id="documents" aria-label="Documents">
+      <section><h2>My documents <span id="owned-count">0</span></h2><ul id="owned"></ul></section>
+      <section><h2>Shared with me <span id="shared-count">0</span></h2><ul id="shared"></ul></section>
+    </nav>
+    <div class="identity">
+      <span id="avatar" class="avatar" aria-hidden="true">AM</span>
+      <div class="identity-name"><label for="profile">Demo profile</label>
+      <select id="profile">
+        <option value="alex">Alex Morgan</option><option value="priya">Priya Shah</option><option value="sam">Sam Rivera</option>
+      </select></div>
+    </div>
+  </aside>
+  <main class="main" id="main">
+    <header class="topbar">
+      <button id="sidebar-toggle" class="icon-button mobile-toggle" aria-label="Open documents" aria-controls="sidebar" aria-expanded="false">☰</button>
+      <div class="breadcrumb"><span>Workspace</span><span aria-hidden="true">/</span><strong id="breadcrumb">Documents</strong></div>
+      <div class="top-actions">
+        <span id="status" role="status" aria-live="polite"></span>
+        <button class="outline compact" id="save" hidden>Save</button>
+        <button class="primary compact" id="share" hidden>Share</button>
+      </div>
+    </header>
+    <div id="notice" class="notice" role="status" hidden><span id="notice-text"></span><button id="retry" class="outline compact" hidden>Retry save</button><button id="reload" class="outline compact" hidden>Reload saved copy</button><button id="close-notice" class="icon-button" aria-label="Dismiss message">×</button></div>
+    <section id="empty" class="empty-state">
+      <span class="empty-icon" aria-hidden="true">▤</span>
+      <h1 id="empty-title">Opening your workspace…</h1>
+      <p id="empty-description">Your documents will appear in the sidebar.</p>
+      <button id="empty-create" class="primary" hidden>New document</button>
+    </section>
+    <section class="editor-view" id="editor-view" aria-label="Document editor" hidden>
+      <div class="editor-heading">
+        <div class="doc-meta"><span class="badge" id="badge"></span><span id="owner-meta"></span></div>
+        <input id="title" class="title-input" type="text" maxlength="120" aria-label="Document title" spellcheck="false" autocomplete="off">
+      </div>
+      <div class="toolbar" aria-label="Formatting controls" role="group">
+        <label class="visually-hidden" for="block-style">Paragraph style</label>
+        <select id="block-style" class="block-style">
+          <option value="p">Text style</option><option value="h2">Heading 1</option><option value="h3">Heading 2</option>
+        </select>
+        <span class="divider"></span>
+        <button type="button" data-command="bold" data-toggle aria-label="Bold" title="Bold (Ctrl+B)"><b>B</b></button>
+        <button type="button" data-command="italic" data-toggle aria-label="Italic" title="Italic (Ctrl+I)"><em>I</em></button>
+        <button type="button" data-command="underline" data-toggle aria-label="Underline" title="Underline (Ctrl+U)"><u>U</u></button>
+        <span class="divider"></span>
+        <button type="button" data-command="insertUnorderedList" data-toggle aria-label="Bulleted list" title="Bulleted list">•☰</button>
+        <button type="button" data-command="insertOrderedList" data-toggle aria-label="Numbered list" title="Numbered list">1☰</button>
+        <span class="divider undo-divider"></span>
+        <button type="button" data-command="undo" aria-label="Undo" title="Undo (Ctrl+Z)">↶</button>
+        <button type="button" data-command="redo" aria-label="Redo" title="Redo (Ctrl+Y)">↷</button>
+      </div>
+      <article class="sheet">
+        <div id="content" class="editor" role="textbox" aria-label="Document content" aria-multiline="true" contenteditable="true" spellcheck="true"></div>
+      </article>
+      <div class="sheet-footer"><span id="words">0 words</span><span>Ctrl / ⌘ + S to save</span></div>
+    </section>
+  </main>
+  <dialog id="share-dialog" aria-labelledby="share-heading">
+    <div class="dialog-header"><div><h2 id="share-heading">Share document</h2><p id="share-title"></p></div><button class="icon-button" id="close-share" aria-label="Close sharing">×</button></div>
+    <div id="share-owner" class="person-row"></div>
+    <ul id="members"></ul>
+    <form id="share-form" class="share-form">
+      <label for="member-select">Add a demo editor</label>
+      <div><select id="member-select" required></select><button class="primary compact" id="grant">Grant access</button></div>
+    </form>
+    <p id="share-feedback" aria-live="polite"></p>
+    <div class="link-row"><button id="copy-link" class="outline compact">Copy review link</button><p>Open in another browser to test the same demo workspace with an invited profile.</p></div>
+  </dialog>
+</body>
+</html>
