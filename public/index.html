@@ -7,6 +7,7 @@
   <meta name="theme-color" content="#f8f8fc">
   <title>Commonpage · Document workspace</title>
   <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/fonts.css">
   <script type="module" src="/app.js"></script>
 </head>
 <body>
@@ -64,6 +65,10 @@
         <label class="visually-hidden" for="block-style">Paragraph style</label>
         <select id="block-style" class="block-style">
           <option value="p">Text style</option><option value="h2">Heading 1</option><option value="h3">Heading 2</option>
+        </select>
+        <label class="visually-hidden" for="font-family">Font family</label>
+        <select id="font-family" class="block-style font-picker">
+          <option value="" disabled>Font</option>
         </select>
         <span class="divider"></span>
         <button type="button" data-command="bold" data-toggle aria-label="Bold" title="Bold (Ctrl+B)"><b>B</b></button>

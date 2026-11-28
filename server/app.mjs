@@ -16,7 +16,9 @@ export function makeApp(assets) {
       }
       const asset = assets[route];
       if (!asset) return new Response('Not found', { status: 404, headers: securityHeaders });
-      return new Response(request.method === 'HEAD' ? null : asset.content, {
+      const body = request.method === 'HEAD' ? null
+        : asset.base64 ? Uint8Array.from(atob(asset.base64), character => character.charCodeAt(0)) : asset.content;
+      return new Response(body, {
         headers: { ...securityHeaders, 'Content-Type': asset.type, 'Cache-Control': 'no-cache' }
       });
     }

@@ -12,6 +12,10 @@ Commonpage focuses on one round trip: write a document, save it, give an editor 
 - After a short pause in editing, the client saves the current title and content in one request. A manual Save uses the same path. The update checks the version and current access in the same SQL statement. A stale save returns a conflict, keeps the local draft on screen, and offers to reload the saved copy.
 - The browser reads uploaded text as UTF-8 and sends the filename and content to the API. The API validates both, converts supported Markdown syntax, and inserts a new document. There is no separate file bucket for imported text.
 
+## Fonts
+
+Font choices are saved as validated marks with a fixed set of family IDs. The browser loads the font files from the app origin. Existing open tabs can still read the document text and will prompt for a refresh before saving over custom fonts.
+
 ## Page layout
 
 The browser lays out content in fixed A4-proportioned sheets and reflows it as you edit or resize the viewport. When a paragraph or list crosses a page boundary, the client rejoins its parts before saving so the stored document keeps its original structure.

@@ -25,6 +25,7 @@ The test suite uses SQLite and exercises the actual API. The build creates a sta
 
 1. Open the workspace. **Alex Morgan** starts with an owned **Launch brief**.
 2. Choose **New document**. Edit the title and body. Select some text and use **Bold**, **Italic**, or **Underline**. Use **Text style** for headings and the list controls for bullets or numbering.
+   Choose from 17 font families, including Tamil and Kannada options. Choose a font with text selected or before you start typing.
    Documents flow into separate A4-proportioned sheets as you type or import longer content.
 3. Wait for **Saved**, or click **Save**, then refresh and reopen the document. The formatting and title persist.
 4. Choose **Import file** and upload [Sprint_Checklist.md](demo/Sprint_Checklist.md). The import creates a new editable document.

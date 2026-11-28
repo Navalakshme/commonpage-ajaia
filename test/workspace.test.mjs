@@ -8,10 +8,11 @@ import { makeApp } from '../server/app.mjs';
 import { loadAssets } from '../server/assets.mjs';
 import { openDatabase } from '../server/sqlite.mjs';
 
-function client(database, workspace = randomUUID()) {
+function client(database, workspace = randomUUID(), supportsFonts = true) {
   const app = makeApp(Object.create(null));
   return async (who, route, method = 'GET', payload) => {
     const headers = { 'X-Demo-User': who, 'X-Workspace': workspace };
+    if (supportsFonts) headers['X-Commonpage-Fonts'] = '1';
     if (payload !== undefined) headers['Content-Type'] = 'application/json';
     const request = new Request('http://localhost/api/' + route, {
       method, headers, body: payload === undefined ? undefined : JSON.stringify(payload)
@@ -36,7 +37,8 @@ test('owner can share a formatted document, editor can save, and revocation bloc
     assert.equal((await call('priya', route + '/shares', 'PUT', { member: 'sam' })).status, 403);
     assert.equal((await call('sam', route)).status, 404);
     assert.equal((await client(database)('alex', route)).status, 404);
-    const content = [['h2', 'Milestones'], ['p', ['strong', ['em', ['u', 'Ready']]]], ['ol', ['li', 'Launch']]];
+    const emphasis = ['strong', ['em', ['u', 'Ready']]];
+    const content = [['h2', 'Milestones'], ['p', ['font', 'lora', emphasis]], ['ol', ['li', 'Launch']]];
     const saved = await call('priya', route, 'PUT', { title: 'Team roadmap', content, version: document.version });
     assert.equal(saved.status, 200);
     assert.deepEqual(saved.data.document.content, content);
@@ -48,6 +50,10 @@ test('owner can share a formatted document, editor can save, and revocation bloc
     assert.deepEqual(reopened.content, content);
     assert.equal(reopened.title, 'Team roadmap');
     assert.equal(reopened.version, 2);
+    const legacy = client(database, workspace, false);
+    assert.deepEqual((await legacy('priya', route)).data.document.content[1], ['p', emphasis]);
+    assert.equal((await legacy('priya', route, 'PUT', { title: 'Legacy edit', version: 2, content: [] })).status, 409);
+    assert.equal((await call('alex', route, 'PUT', { title: 'Invalid font', version: 2, content: [['font', 'unknown', 'Text']] })).status, 422);
     const shared = (await call('priya', 'documents')).data.documents;
     assert.equal(shared.find(item => item.id === document.id).access, 'editor');
     assert.equal((await call('alex', route + '/shares', 'DELETE', { member: 'priya' })).status, 200);

@@ -1,3 +1,4 @@
+import { fontFamilies } from '../public/fonts.js';
 import { authRoute, personalContext, personalSharing } from './personal.mjs';
 
 const people = [
@@ -88,6 +89,11 @@ function documentContent(content) {
       if (chars > 150_000) fail(422, 'This document is too long.');
       return;
     }
+    if (Array.isArray(node) && node[0] === 'font') {
+      if (!fontFamilies.has(node[1])) fail(422, 'Unsupported font in this document.');
+      for (const child of node.slice(2)) visit(child, depth + 1);
+      return;
+    }
     if (!Array.isArray(node) || !allowedTags.has(node[0]) || (node[0] === 'br' && node.length !== 1)) {
       fail(422, 'Unsupported formatting in this document.');
     }
@@ -144,7 +150,20 @@ function importedContent(filename, text) {
   return { title: stem || 'Imported document', content: documentContent(output) };
 }
 
-function dto(row, user, withContent = true) {
+function hasFontMarks(nodes) {
+  return nodes.some(node => Array.isArray(node) && (node[0] === 'font' || hasFontMarks(node.slice(1))));
+}
+
+function withoutFontMarks(nodes) {
+  return nodes.flatMap(node => {
+    if (typeof node === 'string') return [node];
+    if (node[0] === 'font') return withoutFontMarks(node.slice(2));
+    return [[node[0], ...withoutFontMarks(node.slice(1))]];
+  });
+}
+
+function dto(row, user, withContent = true, supportsFonts = true) {
+  const content = withContent ? JSON.parse(row.content) : null;
   return {
     id: row.id,
     title: row.title,
@@ -152,7 +171,7 @@ function dto(row, user, withContent = true) {
     access: row.owner === user ? 'owner' : 'editor',
     version: row.version,
     updatedAt: row.updated_at,
-    ...(withContent ? { content: JSON.parse(row.content) } : {})
+    ...(withContent ? { content: supportsFonts ? content : withoutFontMarks(content) } : {})
   };
 }
 
@@ -232,9 +251,13 @@ export async function api(request, database) {
     const [, id, sharing] = match;
     const row = await visible(id);
 
-    if (!sharing && method === 'GET') return json({ document: dto(row, user) });
+    const supportsFonts = request.headers.get('x-commonpage-fonts') === '1';
+    if (!sharing && method === 'GET') return json({ document: dto(row, user, true, supportsFonts) });
 
     if (!sharing && method === 'PUT') {
+      if (!supportsFonts && hasFontMarks(JSON.parse(row.content))) {
+        fail(409, 'Refresh this browser tab before editing a document with custom fonts.');
+      }
       const fields = await readJson(request);
       const title = titleOf(fields.title);
       const content = documentContent(fields.content);

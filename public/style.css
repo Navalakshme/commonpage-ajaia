@@ -74,11 +74,12 @@ select { background: transparent; }
 .toolbar { position: sticky; top: 65px; z-index: 1; display: flex; align-items: center; gap: 5px; flex-wrap: wrap; border: 1px solid var(--line); border-radius: 11px; padding: 6px 9px; background: white; box-shadow: 0 2px 10px #33264e09; margin-bottom: 14px; }
 .toolbar button { min-width: 34px; min-height: 33px; padding: 3px 6px; background: transparent; border-radius: 6px; font-size: 1rem; color: #3e3655; }
 .toolbar button:hover, .toolbar button[aria-pressed="true"] { background: var(--accent-soft); color: #412b9c; }
+.font-picker { max-width: min(151px, 34vw); }
 .block-style { height: 33px; border: 0; border-radius: 6px; padding: 0 4px; font-weight: 600; font-size: .85rem; }
 .divider { align-self: stretch; width: 1px; margin: 4px 3px; background: var(--line); }
 .pages { display: grid; justify-items: center; gap: 20px; }
 .sheet { box-sizing: border-box; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); width: min(210mm, 100%); aspect-ratio: 210 / 297; scroll-margin-top: 130px; padding: clamp(21px, 5vw, 58px); border-radius: 5px; border: 1px solid var(--line); background: white; box-shadow: 0 8px 30px #372b4e0b; }
-.editor { display: flow-root; overflow: clip; outline: none; font-size: 1rem; line-height: 1.7; color: #302a42; overflow-wrap: anywhere; white-space: pre-wrap; }
+.editor { display: flow-root; overflow: clip; outline: none; font-family: system-ui, sans-serif; font-size: 1rem; line-height: 1.7; color: #302a42; overflow-wrap: anywhere; white-space: pre-wrap; }
 .sheet:focus-within { border-color: #b2a3de; }
 .editor:empty::before { content: 'Start writing…'; color: var(--muted); pointer-events: none; }
 .editor h2 { font-size: 1.9rem; margin: 0 0 .6em; letter-spacing: -.035em; color: var(--ink); line-height: 1.2; }

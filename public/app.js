@@ -1,3 +1,4 @@
+import { fontGroups, fontFamilies, fontIdForFamily } from './fonts.js';
 import { pagedEditor } from './pagination.js';
 
 const $ = id => document.getElementById(id);
@@ -6,6 +7,18 @@ const pagination = pagedEditor(editor);
 const title = $('title');
 const profile = $('profile');
 const status = $('status');
+const fontPicker = $('font-family');
+for (const [label, choices] of fontGroups) {
+  const group = document.createElement('optgroup');
+  group.label = label;
+  for (const [id, name] of choices) {
+    const option = document.createElement('option');
+    option.value = id;
+    option.textContent = name;
+    group.append(option);
+  }
+  fontPicker.append(group);
+}
 const allowedTags = new Set(['p', 'div', 'br', 'strong', 'em', 'u', 'h2', 'h3', 'ul', 'ol', 'li']);
 const aliases = { b: 'strong', i: 'em' };
 const demo = new URLSearchParams(location.hash.slice(1));
@@ -38,7 +51,8 @@ function createElement(tag, className, text) {
 }
 
 async function request(endpoint, method = 'GET', data, identity = user) {
-  const headers = personalSession ? {} : { 'X-Workspace': workspace, 'X-Demo-User': identity };
+  const headers = { 'X-Commonpage-Fonts': '1' };
+  if (!personalSession) Object.assign(headers, { 'X-Workspace': workspace, 'X-Demo-User': identity });
   if (data !== undefined) headers['Content-Type'] = 'application/json';
   const response = await fetch('/api/' + endpoint, {
     method,
@@ -99,6 +113,12 @@ function renderList() {
 function renderNode(node) {
   if (typeof node === 'string') return document.createTextNode(node);
   const [tag, ...children] = node;
+  if (tag === 'font' && fontFamilies.has(children[0])) {
+    const span = document.createElement('span');
+    span.dataset.font = children[0];
+    span.append(...children.slice(1).map(renderNode));
+    return span;
+  }
   if (!allowedTags.has(tag)) return document.createTextNode('');
   const element = document.createElement(tag);
   element.append(...children.map(renderNode));
@@ -110,17 +130,16 @@ function serializeNode(node) {
   if (node.nodeType !== Node.ELEMENT_NODE) return [];
   const name = node.localName;
   const tag = aliases[name] ?? name;
-  const children = [...node.childNodes].flatMap(serializeNode);
+  let children = [...node.childNodes].flatMap(serializeNode);
   if (tag === 'br') return [['br']];
-  if (allowedTags.has(tag)) return [[tag, ...children]];
   if (name === 'span') {
-    let content = children;
-    if (/bold|[6-9]00/.test(node.style.fontWeight)) content = [['strong', ...content]];
-    if (node.style.fontStyle === 'italic') content = [['em', ...content]];
-    if (/underline/.test(node.style.textDecoration)) content = [['u', ...content]];
-    return content;
+    if (/bold|[6-9]00/.test(node.style.fontWeight)) children = [['strong', ...children]];
+    if (node.style.fontStyle === 'italic') children = [['em', ...children]];
+    if (/underline/.test(node.style.textDecoration)) children = [['u', ...children]];
   }
-  return children;
+  const font = fontIdForFamily(node.style.fontFamily || node.getAttribute('face')) ?? node.dataset.font;
+  if (children.length && fontFamilies.has(font)) children = [['font', font, ...children]];
+  return allowedTags.has(tag) ? [[tag, ...children]] : children;
 }
 
 function updateWords() {
@@ -287,6 +306,9 @@ function updateToolbar() {
   }
   const block = inside ? String(document.queryCommandValue('formatBlock')).toLowerCase() : '';
   $('block-style').value = ['h2', 'h3'].includes(block) ? block : 'p';
+  if (document.activeElement !== fontPicker) {
+    fontPicker.value = inside ? (fontIdForFamily(document.queryCommandValue('fontName')) ?? 'default') : '';
+  }
 }
 
 function command(name, value) {
@@ -300,7 +322,7 @@ function command(name, value) {
     current.addRange(selection);
   }
   document.execCommand(name, false, value);
-  pagination.reflow();
+  if (name !== 'fontName' || !window.getSelection().isCollapsed) pagination.reflow();
   rememberSelection();
   updateToolbar();
   if (name === 'formatBlock' || name.startsWith('insert') || name === 'undo' || name === 'redo' || !window.getSelection().isCollapsed) edited();
@@ -449,6 +471,13 @@ for (const button of document.querySelectorAll('[data-command]')) {
   button.addEventListener('click', () => command(button.dataset.command));
 }
 $('block-style').addEventListener('change', event => command('formatBlock', event.target.value));
+fontPicker.addEventListener('change', () => {
+  const family = fontFamilies.get(fontPicker.value);
+  if (family) command('fontName', family);
+});
+document.fonts.addEventListener('loadingdone', () => {
+  if (active) pagination.reflow();
+});
 $('save').addEventListener('click', saveDocument);
 $('retry').addEventListener('click', saveDocument);
 $('reload').addEventListener('click', () => {
