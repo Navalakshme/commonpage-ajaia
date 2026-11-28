@@ -12,8 +12,20 @@ Commonpage focuses on one round trip: write a document, save it, give an editor 
 - After a short pause in editing, the client saves the current title and content in one request. A manual Save uses the same path. The update checks the version and current access in the same SQL statement. A stale save returns a conflict, keeps the local draft on screen, and offers to reload the saved copy.
 - The browser reads uploaded text as UTF-8 and sends the filename and content to the API. The API validates both, converts supported Markdown syntax, and inserts a new document. There is no separate file bucket for imported text.
 
+## Email invitations
+
+The **Email workspace** uses its own member, document, share, invitation, and session tables. The mock reviewer profiles continue to use the seeded demo tables. The two modes use separate access paths.
+
+The owner supplies an email address and optional name. The server creates a random one-time invite, stores its hash, and returns the raw token once. The client puts the token in the URL fragment and can prefill an email draft. Redemption runs in a transaction that consumes the invite, grants editor access, and creates a browser session. Invites expire in seven days. Sessions use HttpOnly, SameSite cookies and expire in 30 days. Published HTTPS responses also mark the cookie Secure. A private sign-in link lets a member return on another device. Creating a new sign-in link replaces the previous link.
+
+Access is based on possession of the invitation link. The email assigned to the invitation is shown to the recipient. Mailbox verification and automatic email delivery are outside this slice. For a production deployment, verified sign-in and sender-managed invitations are the next priorities. The app intentionally retains the demo mode for reviewers.
+
+## Deployment
+
+Vercel builds the browser app from the private GitHub repository’s `main` branch. Its same-origin `/api/*` routes forward to the existing Cloudflare Worker and D1 database. This keeps the persisted data in place. Local development serves the same code against SQLite and applies both migrations on startup.
+
 ## Tradeoffs and next steps
 
-The mock identity picker deliberately makes review immediate. It allows every visitor who knows a workspace ID to act as any demo profile within that workspace. It therefore models document authorization without authenticating actual people. Editing is asynchronous. Open editors see each other's changes after re-opening or refreshing and receive a conflict if they save an older copy. The Markdown importer and editing controls cover the formats shown in the UI. The editor uses the legacy browser formatting command API to keep this implementation small and preserve native undo. Chrome was verified. I would replace the legacy API with a model-based editor when broadening browser support.
+In demo mode, the identity picker makes review immediate. It allows every visitor who knows a workspace ID to act as any demo profile within that workspace. It therefore models document authorization without authenticating actual people. Editing is asynchronous. Open editors see each other's changes after re-opening or refreshing and receive a conflict if they save an older copy. The Markdown importer and editing controls cover the formats shown in the UI. The editor uses the legacy browser formatting command API to keep this implementation small and preserve native undo. Chrome was verified. I would replace the legacy API with a model-based editor when broadening browser support.
 
-With 2–4 more hours, I would add real sessions first, then test the account and invite flow across separate browsers. If time remained, I would improve the conflict experience by letting users compare their draft with the saved version before they choose which changes to keep. Comments, presence, and real-time merging were outside this slice.
+With 2–4 more hours, I would add verified mailbox sign-in and server-side email delivery first. If time remained, I would improve the conflict experience by letting users compare their draft with the saved version before they choose which changes to keep. Comments, presence, and real-time merging were outside this slice.

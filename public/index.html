@@ -22,12 +22,20 @@
       <section><h2>My documents <span id="owned-count">0</span></h2><ul id="owned"></ul></section>
       <section><h2>Shared with me <span id="shared-count">0</span></h2><ul id="shared"></ul></section>
     </nav>
+    <div class="workspace-actions">
+      <button id="switch-workspace" class="outline compact">Email workspace</button>
+      <button id="account" class="outline compact" hidden>Account</button>
+    </div>
     <div class="identity">
       <span id="avatar" class="avatar" aria-hidden="true">AM</span>
-      <div class="identity-name"><label for="profile">Demo profile</label>
+      <div id="demo-identity" class="identity-name"><label for="profile">Demo profile</label>
       <select id="profile">
         <option value="alex">Alex Morgan</option><option value="priya">Priya Shah</option><option value="sam">Sam Rivera</option>
       </select></div>
+      <div id="private-identity" class="identity-name" hidden>
+        <strong id="identity-person"></strong>
+        <span id="identity-mail"></span>
+      </div>
     </div>
   </aside>
   <main class="main" id="main">
@@ -82,8 +90,63 @@
       <label for="member-select">Add a demo editor</label>
       <div><select id="member-select" required></select><button class="primary compact" id="grant">Grant access</button></div>
     </form>
+    <form id="invite-form" class="share-form private-form" hidden>
+      <label for="invite-name">Name <span>(optional)</span></label>
+      <input id="invite-name" name="name" autocomplete="off" maxlength="80">
+      <label for="invite-email">Email address</label>
+      <input id="invite-email" name="email" type="email" placeholder="person@example.com" autocomplete="off" maxlength="254" required>
+      <button class="primary compact" id="generate-invite">Create invite link</button>
+    </form>
     <p id="share-feedback" aria-live="polite"></p>
-    <div class="link-row"><button id="copy-link" class="outline compact">Copy review link</button><p>Open in another browser to test the same demo workspace with an invited profile.</p></div>
+    <div id="demo-link-row" class="link-row"><button id="copy-link" class="outline compact">Copy review link</button><p>Open in another browser to test the same demo workspace with an invited profile.</p></div>
+    <div class="link-row invite-output" id="invite-output" hidden>
+      <p id="invite-link-label"></p>
+      <input id="invite-link" aria-label="Invite link" type="url" readonly>
+      <div class="inline-actions">
+        <button id="copy-invite" class="outline compact">Copy invite link</button>
+        <a id="open-email" class="outline compact button-link">Open email draft</a>
+      </div>
+      <p>The invite works once within seven days. Send it only to the intended recipient.</p>
+    </div>
+  </dialog>
+  <dialog id="workspace-dialog" aria-labelledby="workspace-heading">
+    <div class="dialog-header">
+      <div><h2 id="workspace-heading">Create an email workspace</h2><p>Start a private workspace and share documents with editors by email.</p></div>
+      <button class="icon-button" data-close="workspace-dialog" aria-label="Close workspace setup">×</button>
+    </div>
+    <form id="workspace-form" class="private-form">
+      <label for="personal-name">Your name</label>
+      <input id="personal-name" name="name" autocomplete="name" maxlength="80" required>
+      <label for="personal-email">Your email address</label>
+      <input id="personal-email" name="email" type="email" autocomplete="email" maxlength="254" required>
+      <button class="primary compact" type="submit">Create workspace</button>
+    </form>
+    <p id="workspace-feedback" class="form-feedback" role="status"></p>
+  </dialog>
+  <dialog id="link-dialog" aria-labelledby="link-heading">
+    <div class="dialog-header">
+      <div><h2 id="link-heading"></h2><p id="link-description"></p></div>
+      <button class="icon-button" data-close="link-dialog" aria-label="Close link dialog">×</button>
+    </div>
+    <p id="link-feedback" class="form-feedback" role="status"></p>
+    <button type="button" id="open-link" class="primary compact" hidden></button>
+  </dialog>
+  <dialog id="account-dialog" aria-labelledby="account-heading">
+    <div class="dialog-header">
+      <div><h2 id="account-heading">Workspace account</h2><p id="account-email"></p></div>
+      <button class="icon-button" data-close="account-dialog" aria-label="Close account">×</button>
+    </div>
+    <p class="account-hint">Save a private sign-in link before signing out or changing devices. A new link replaces the previous one.</p>
+    <div class="inline-actions">
+      <button id="generate-key" class="primary compact">Create sign-in link</button>
+      <button id="sign-out" class="outline compact">Sign out</button>
+    </div>
+    <div id="key-output" class="link-row invite-output" hidden>
+      <input id="key-link" aria-label="Private sign-in link" type="url" readonly>
+      <button id="copy-key" class="outline compact">Copy sign-in link</button>
+      <p>Keep this link private. It gives access to your account.</p>
+    </div>
+    <p id="account-feedback" class="form-feedback" role="status"></p>
   </dialog>
 </body>
 </html>

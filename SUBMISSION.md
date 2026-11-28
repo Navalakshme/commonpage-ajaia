@@ -19,4 +19,7 @@ Use Alex Morgan as the document owner, Priya Shah as the invited editor, and Sam
 
 ## Delivery links
 
-Live deployment and walkthrough links will be written here once verified.
+- [Live Vercel app](https://commonpage-ajaia.vercel.app)
+- [Walkthrough of the seeded reviewer demo](https://share.descript.com/view/PMsm6msbm2S)
+
+The README includes a separate email invitation flow. The original video demonstrates the seeded demo.

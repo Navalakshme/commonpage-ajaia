@@ -1,17 +1,20 @@
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 
-const migration = readFileSync(new URL('../migrations/0001_initial.sql', import.meta.url), 'utf8');
+const migrations = ['0001_initial.sql', '0002_email_workspaces.sql'].map(
+  name => readFileSync(new URL('../migrations/' + name, import.meta.url), 'utf8')
+);
 
 export function openDatabase(filename) {
   const sqlite = new DatabaseSync(filename);
   sqlite.exec('PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 3000;');
-  if (sqlite.prepare('PRAGMA user_version').get().user_version < 1) {
+  if (sqlite.prepare('PRAGMA user_version').get().user_version < migrations.length) {
     sqlite.exec('BEGIN IMMEDIATE');
     try {
-      if (sqlite.prepare('PRAGMA user_version').get().user_version < 1) {
-        sqlite.exec(migration);
-        sqlite.exec('PRAGMA user_version = 1');
+      const version = sqlite.prepare('PRAGMA user_version').get().user_version;
+      for (let i = version; i < migrations.length; i++) {
+        sqlite.exec(migrations[i]);
+        sqlite.exec(`PRAGMA user_version = ${i + 1}`);
       }
       sqlite.exec('COMMIT');
     } catch (error) {
@@ -22,13 +25,25 @@ export function openDatabase(filename) {
   }
   return {
     close: () => sqlite.close(),
+    async batch(statements) {
+      sqlite.exec('BEGIN');
+      try {
+        const results = statements.map(statement => statement.execute());
+        sqlite.exec('COMMIT');
+        return results;
+      } catch (error) {
+        sqlite.exec('ROLLBACK');
+        throw error;
+      }
+    },
     prepare(sql) {
       const query = sqlite.prepare(sql);
       function statement(parameters) {
         return {
           async first() { return query.get(...parameters) ?? null; },
           async all() { return { results: query.all(...parameters) }; },
-          async run() { return query.run(...parameters); }
+          async run() { return query.run(...parameters); },
+          execute() { return { results: query.all(...parameters) }; }
         };
       }
       return { ...statement([]), bind: (...parameters) => statement(parameters) };

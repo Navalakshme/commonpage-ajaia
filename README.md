@@ -2,7 +2,7 @@
 
 Commonpage is a small full-stack document workspace for creating, formatting, importing, and sharing team documents. It was built for the Ajaia LLC AI-Native Full Stack Developer assignment.
 
-[Open the live workspace](https://commonpage-ajaia-nava.pinkcorgi18.chatgpt.site)
+[Open the live workspace](https://commonpage-ajaia.vercel.app)
 
 ## Run locally
 
@@ -19,7 +19,7 @@ npm test
 npm run build
 ```
 
-The test suite uses SQLite and exercises the actual API. The build creates a standalone Worker entrypoint at `dist/server/index.js`. A hosted build needs a D1 database bound as `DB` with `migrations/0001_initial.sql` applied.
+The test suite uses SQLite and exercises the actual API. The build creates a standalone Worker entrypoint at `dist/server/index.js`. A hosted build needs a D1 database bound as `DB` with the SQL files under `migrations/` applied in order.
 
 ## Reviewer flow
 
@@ -32,6 +32,16 @@ The test suite uses SQLite and exercises the actual API. The build creates a sta
 7. For a second browser, use **Copy review link** and open the link there. Choose an invited demo profile to open and edit the same document.
 
 No password is needed for the three demo profiles. A browser gets its own workspace by default. Anyone with a review link can switch between the demo profiles within that workspace, so use sample data.
+
+## Share by email
+
+1. Select **Email workspace** in the sidebar. Enter your name and email address to open a private workspace.
+2. Create a document and choose **Share**. Enter the recipient’s email address and an optional name. Choose **Create invite link**.
+3. Copy the link or use **Open email draft** to prepare a message in your mail app. Send it to the intended recipient.
+4. Open the link in a separate browser and choose **Accept invitation**. The document appears under **Shared with me**. The recipient can edit and save it. The owner can revoke access from the Share dialog.
+5. In **Account**, create and save a private sign-in link for a new device. Keep it private. A new sign-in link replaces the previous one.
+
+An invite can be accepted once and expires after seven days. Anyone who obtains the link before it is used can accept it for the displayed email address. Commonpage prepares the email draft. Sending is done from your mail app.
 
 ## File import
 

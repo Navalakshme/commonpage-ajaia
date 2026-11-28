@@ -133,3 +133,24 @@ dialog::backdrop { background: #21173573; }
   .divider { margin: 4px 1px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; } }
+
+.workspace-actions { display: flex; flex-wrap: wrap; gap: 7px; margin: 3px 5px 12px; }
+.workspace-actions .compact { min-height: 33px; padding-inline: 9px; }
+#private-identity strong, #identity-mail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#private-identity strong { font-size: .85rem; }
+#identity-mail { color: var(--muted); font-size: .76rem; }
+.private-form { display: grid; gap: 7px; }
+.private-form label { font-weight: 650; font-size: .88rem; }
+.private-form label > span { color: var(--muted); font-weight: 500; }
+.private-form input, .invite-output input { display: block; width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 8px; background: white; color: var(--ink); font-size: .9rem; }
+.private-form button { justify-self: start; margin-top: 5px; }
+.person-detail { min-width: 0; display: grid; gap: 2px; }
+.person-detail > span { color: var(--muted); font-size: .76rem; overflow-wrap: anywhere; }
+.person-row .person-role { white-space: nowrap; }
+.inline-actions { display: flex; flex-wrap: wrap; gap: 7px; }
+.button-link { text-decoration: none; display: inline-flex; align-items: center; color: var(--ink); }
+.invite-output { margin-top: 12px; display: grid; gap: 7px; }
+.invite-output .compact { justify-self: start; }
+.form-feedback { color: var(--muted); font-size: .86rem; margin: 9px 0 0; }
+.form-feedback[data-error="true"] { color: #992d48; }
+.account-hint { font-size: .89rem; color: var(--muted); line-height: 1.5; }

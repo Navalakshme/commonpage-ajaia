@@ -6,12 +6,14 @@ const status = $('status');
 const allowedTags = new Set(['p', 'div', 'br', 'strong', 'em', 'u', 'h2', 'h3', 'ul', 'ol', 'li']);
 const aliases = { b: 'strong', i: 'em' };
 const demo = new URLSearchParams(location.hash.slice(1));
+const linkKind = demo.has('invite') ? 'invite' : 'signIn';
+const pendingToken = demo.get(linkKind);
 const workspacePattern = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const storedWorkspace = localStorage.getItem('commonpage.workspace');
 const workspace = [demo.get('workspace'), storedWorkspace].find(value => workspacePattern.test(value ?? ''))
   ?? crypto.randomUUID();
 localStorage.setItem('commonpage.workspace', workspace);
-if (demo.has('workspace')) history.replaceState(null, '', location.pathname + location.search);
+if (demo.has('workspace') || pendingToken) history.replaceState(null, '', location.pathname + location.search);
 
 let user = localStorage.getItem('commonpage.user');
 if (![...profile.options].some(option => option.value === user)) user = 'alex';
@@ -22,7 +24,8 @@ let switching = false;
 let autosave;
 let selection;
 let shareBusy = false;
-const locationKey = identity => 'commonpage.document.' + workspace + '.' + identity;
+let personalSession = null;
+const locationKey = identity => 'commonpage.document.' + (personalSession?.workspace ?? workspace) + '.' + identity;
 
 function createElement(tag, className, text) {
   const element = document.createElement(tag);
@@ -32,7 +35,7 @@ function createElement(tag, className, text) {
 }
 
 async function request(endpoint, method = 'GET', data, identity = user) {
-  const headers = { 'X-Workspace': workspace, 'X-Demo-User': identity };
+  const headers = personalSession ? {} : { 'X-Workspace': workspace, 'X-Demo-User': identity };
   if (data !== undefined) headers['Content-Type'] = 'application/json';
   const response = await fetch('/api/' + endpoint, {
     method,
@@ -207,6 +210,8 @@ async function transition(action, { preserveDraft = true } = {}) {
   if (switching) return;
   switching = true;
   profile.disabled = true;
+  $('switch-workspace').disabled = true;
+  $('account').disabled = true;
   $('editor-view').inert = true;
   $('create').disabled = true;
   $('import').disabled = true;
@@ -221,6 +226,8 @@ async function transition(action, { preserveDraft = true } = {}) {
     switching = false;
     profile.value = user;
     profile.disabled = false;
+    $('switch-workspace').disabled = false;
+    $('account').disabled = false;
     $('editor-view').inert = false;
     $('create').disabled = false;
     $('import').disabled = false;
@@ -233,11 +240,12 @@ async function openWorkspace(identity, preferred, requestedLink = false) {
     .find(id => list.documents.some(doc => doc.id === id));
   const record = next ? (await request('documents/' + next, 'GET', undefined, identity)).document : null;
   user = identity;
-  localStorage.setItem('commonpage.user', user);
+  if (!personalSession) localStorage.setItem('commonpage.user', user);
+  localStorage.setItem('commonpage.mode', personalSession ? 'email' : 'demo');
   people = list.people;
   documents = list.documents;
   profile.value = user;
-  $('avatar').textContent = people.find(person => person.id === user).initials;
+  updateIdentity();
   setActive(record);
   if (requestedLink && preferred !== next) {
     notice('This profile cannot open the linked document. Choose the invited profile in the sidebar.');
@@ -325,18 +333,26 @@ function shareFeedback(message, error = false) {
   $('share-feedback').dataset.error = String(error);
 }
 
-async function shareAction(method, member) {
-  if (shareBusy || active?.doc.access !== 'owner') return;
+async function shareAction(method, data) {
+  if (shareBusy || active?.doc.access !== 'owner') return false;
   shareBusy = true;
   const dialog = $('share-dialog');
   const buttons = [...dialog.querySelectorAll('button:not(#close-share)')];
   buttons.forEach(button => { button.disabled = true; });
   try {
-    const { members } = await request('documents/' + active.doc.id + '/shares', method, member ? { member } : undefined);
-    renderMembers(members);
-    if (member) shareFeedback(method === 'PUT' ? 'Editor access granted.' : 'Access removed.');
+    const { members, invitation } = await request('documents/' + active.doc.id + '/shares', method, data);
+    if (personalSession) {
+      renderPersonalMembers(members);
+      presentInvite(invitation);
+      if (data) shareFeedback(method === 'PUT' ? 'Invite ready to send.' : 'Access removed.');
+    } else {
+      renderMembers(members);
+      if (data) shareFeedback(method === 'PUT' ? 'Editor access granted.' : 'Access removed.');
+    }
+    return true;
   } catch (error) {
     shareFeedback(error.message, true);
+    return false;
   } finally {
     shareBusy = false;
     buttons.forEach(button => { button.disabled = false; });
@@ -436,6 +452,10 @@ $('share').addEventListener('click', async () => {
   $('members').replaceChildren();
   $('share-owner').replaceChildren();
   $('share-form').hidden = true;
+  $('invite-form').hidden = true;
+  $('invite-form').reset();
+  $('demo-link-row').hidden = Boolean(personalSession);
+  presentInvite(null);
   shareFeedback('Loading access…');
   $('share-dialog').showModal();
   await shareAction('GET');
@@ -444,11 +464,11 @@ $('share').addEventListener('click', async () => {
 $('close-share').addEventListener('click', () => $('share-dialog').close());
 $('share-form').addEventListener('submit', event => {
   event.preventDefault();
-  shareAction('PUT', $('member-select').value);
+  shareAction('PUT', { member: $('member-select').value });
 });
 $('members').addEventListener('click', event => {
   const button = event.target.closest('[data-member]');
-  if (button) shareAction('DELETE', button.dataset.member);
+  if (button) shareAction('DELETE', { member: button.dataset.member });
 });
 $('copy-link').addEventListener('click', async () => {
   const url = new URL(location.pathname, location.origin);
@@ -461,4 +481,215 @@ $('copy-link').addEventListener('click', async () => {
   }
 });
 
-transition(() => openWorkspace(user, demo.get('doc'), demo.has('doc')));
+function updateIdentity() {
+  const member = personalSession?.member;
+  $('demo-identity').hidden = Boolean(member);
+  $('private-identity').hidden = !member;
+  $('account').hidden = !member;
+  $('switch-workspace').textContent = member ? 'Back to demo' : 'Email workspace';
+  $('identity-person').textContent = member?.name ?? '';
+  $('identity-mail').textContent = member?.email ?? '';
+  $('identity-mail').title = member?.email ?? '';
+  $('avatar').textContent = member ? initials(member.name) : people.find(person => person.id === user)?.initials ?? 'AM';
+}
+
+function initials(name) {
+  return name.trim().split(/\s+/u).slice(0, 2).map(part => part[0]).join('').toUpperCase();
+}
+
+function noticeText(id, message, error = false) {
+  $(id).textContent = message;
+  $(id).dataset.error = String(error);
+}
+
+async function changeWorkspace(session, preferred) {
+  const previous = personalSession;
+  personalSession = session;
+  try {
+    const identity = session ? session.member.id : (localStorage.getItem('commonpage.user') || 'alex');
+    await openWorkspace(identity, preferred);
+  } catch (error) {
+    personalSession = previous;
+    throw error;
+  }
+}
+
+function browserLink(key, token) {
+  const link = new URL('/', location.origin);
+  link.hash = new URLSearchParams({ [key]: token }).toString();
+  return link.href;
+}
+
+async function copyField(id, report, success) {
+  const field = $(id);
+  try {
+    await navigator.clipboard.writeText(field.value);
+    report(success);
+  } catch {
+    field.focus();
+    field.select();
+    report('Link selected. Press Ctrl+C or Command+C to copy.');
+  }
+}
+
+function presentInvite(invitation) {
+  $('invite-output').hidden = !invitation;
+  $('invite-link').value = invitation ? browserLink('invite', invitation.token) : '';
+  $('open-email').removeAttribute('href');
+  if (!invitation) return;
+  $('invite-link-label').textContent = 'Invitation for ' + invitation.email;
+  const subject = 'Commonpage invitation';
+  const body = 'I invited you to edit a document in Commonpage. Open this link within seven days to accept:\n\n' + $('invite-link').value;
+  const address = encodeURIComponent(invitation.email).replace('%40', '@');
+  $('open-email').href = 'mailto:' + address + '?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body);
+}
+
+function contactEntry(person, role, canRemove = false) {
+  const row = createElement(canRemove ? 'li' : 'div', 'person-row');
+  const labels = createElement('div', 'person-detail');
+  labels.append(createElement('strong', '', person.name), createElement('span', '', person.email));
+  row.append(createElement('span', 'avatar', initials(person.name)), labels, createElement('span', 'person-role', role));
+  if (canRemove) {
+    const remove = createElement('button', 'outline compact', 'Remove');
+    remove.type = 'button';
+    remove.dataset.member = person.id;
+    remove.setAttribute('aria-label', 'Remove access for ' + person.email);
+    row.append(remove);
+  }
+  return row;
+}
+
+function renderPersonalMembers(members) {
+  $('share-owner').replaceChildren(...contactEntry(personalSession.member, 'Owner').children);
+  const roles = { editor: 'Editor', pending: 'Pending', expired: 'Expired' };
+  $('members').replaceChildren(...members.map(person => contactEntry(person, roles[person.access], true)));
+  $('invite-form').hidden = false;
+}
+
+function showAccount() {
+  $('account-email').textContent = personalSession.member.email;
+  $('key-output').hidden = true;
+  $('key-link').value = '';
+  noticeText('account-feedback', '');
+  $('account-dialog').showModal();
+}
+
+async function showLinkGate(kind, token) {
+  const isInvite = kind === 'invite';
+  const dialog = $('link-dialog');
+  const opener = $('open-link');
+  $('link-heading').textContent = isInvite ? 'Open a shared document' : 'Sign in to Commonpage';
+  $('link-description').textContent = isInvite ? 'Checking your invitation…' : 'Use your private link to open this workspace.';
+  noticeText('link-feedback', '');
+  opener.hidden = true;
+  dialog.showModal();
+  try {
+    if (isInvite) {
+      const { invite } = await request('personal/invite', 'POST', { token });
+      $('link-description').textContent = invite.inviter + ' invited ' + invite.email + ' to edit “' + invite.title + '”.';
+    }
+    opener.textContent = isInvite ? 'Accept invitation' : 'Open workspace';
+    opener.hidden = false;
+    opener.onclick = () => transition(async () => {
+      opener.disabled = true;
+      try {
+        const result = await request(isInvite ? 'personal/accept' : 'personal/sign-in', 'POST', { token });
+        await changeWorkspace(result.session, result.documentId);
+        dialog.close();
+        if (isInvite) notice('Invitation accepted. You can edit this document.');
+      } catch (error) {
+        noticeText('link-feedback', error.message, true);
+      } finally {
+        opener.disabled = false;
+      }
+    });
+  } catch (error) {
+    $('link-description').textContent = '';
+    noticeText('link-feedback', error.message, true);
+  }
+}
+
+$('switch-workspace').addEventListener('click', () => transition(async () => {
+  if (personalSession) {
+    await changeWorkspace(null);
+    return;
+  }
+  const { session } = await request('personal/session');
+  if (session) {
+    await changeWorkspace(session);
+  } else {
+    noticeText('workspace-feedback', '');
+    $('workspace-dialog').showModal();
+  }
+}));
+
+$('workspace-form').addEventListener('submit', event => {
+  event.preventDefault();
+  const form = event.target;
+  const details = Object.fromEntries(new FormData(form));
+  transition(async () => {
+    const button = form.querySelector('button');
+    button.disabled = true;
+    try {
+      const { session } = await request('personal/workspaces', 'POST', details);
+      await changeWorkspace(session);
+      $('workspace-dialog').close();
+      form.reset();
+      notice('Workspace created. Open Account to save a private sign-in link.');
+    } catch (error) {
+      noticeText('workspace-feedback', error.message, true);
+    } finally {
+      button.disabled = false;
+    }
+  });
+});
+
+for (const button of document.querySelectorAll('[data-close]')) {
+  button.addEventListener('click', () => $(button.dataset.close).close());
+}
+
+$('account').addEventListener('click', showAccount);
+$('generate-key').addEventListener('click', async () => {
+  $('generate-key').disabled = true;
+  try {
+    const { token } = await request('personal/key', 'PUT', {});
+    $('key-link').value = browserLink('signIn', token);
+    $('key-output').hidden = false;
+    noticeText('account-feedback', 'Your private sign-in link is ready.');
+  } catch (error) {
+    noticeText('account-feedback', error.message, true);
+  } finally {
+    $('generate-key').disabled = false;
+  }
+});
+$('copy-key').addEventListener('click', () => copyField('key-link', message => noticeText('account-feedback', message), 'Sign-in link copied.'));
+$('sign-out').addEventListener('click', () => {
+  if (!confirm('Sign out of this workspace? A saved sign-in link lets you return later.')) return;
+  transition(async () => {
+    await request('personal/session', 'DELETE', {});
+    $('account-dialog').close();
+    await changeWorkspace(null);
+  });
+});
+
+$('invite-form').addEventListener('submit', event => {
+  event.preventDefault();
+  const form = event.target;
+  shareAction('PUT', Object.fromEntries(new FormData(form))).then(ok => {
+    if (ok) form.reset();
+  });
+});
+$('copy-invite').addEventListener('click', () => copyField('invite-link', shareFeedback, 'Invite link copied.'));
+
+transition(async () => {
+  if (localStorage.getItem('commonpage.mode') === 'email' && !pendingToken) {
+    const { session } = await request('personal/session');
+    if (session) {
+      await changeWorkspace(session);
+      return;
+    }
+  }
+  await openWorkspace(user, demo.get('doc'), demo.has('doc'));
+}).then(() => {
+  if (pendingToken) showLinkGate(linkKind, pendingToken);
+});

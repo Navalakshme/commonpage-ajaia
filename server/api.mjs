@@ -1,3 +1,5 @@
+import { authRoute, personalContext, personalSharing } from './personal.mjs';
+
 const people = [
   { id: 'alex', name: 'Alex Morgan', initials: 'AM' },
   { id: 'priya', name: 'Priya Shah', initials: 'PS' },
@@ -158,43 +160,61 @@ export async function api(request, database) {
   try {
     const route = new URL(request.url).pathname;
     const method = request.method;
+    if (request.headers.get('sec-fetch-site') === 'cross-site' && method !== 'GET') {
+      fail(403, 'Use the Commonpage workspace to make changes.');
+    }
     if (route === '/api/health' && method === 'GET') {
       await database.prepare('SELECT 1 FROM documents LIMIT 1').first();
       return json({ status: 'ok' });
     }
 
-    const workspace = request.headers.get('x-workspace');
-    const user = request.headers.get('x-demo-user');
-    if (!uuid.test(workspace ?? '') || !people.some(person => person.id === user)) {
-      fail(401, 'Choose a demo profile to continue.');
+    const authHelpers = { fail, json, readJson };
+    if (route.startsWith('/api/personal/')) {
+      return await authRoute(request, database, route, authHelpers);
     }
 
+    const demoUser = request.headers.get('x-demo-user');
+    const personal = demoUser === null ? await personalContext(request, database) : null;
+    const workspace = personal?.workspace ?? request.headers.get('x-workspace');
+    const user = personal?.member.id ?? demoUser;
+    if (!personal && (!uuid.test(workspace ?? '') || !people.some(person => person.id === user))) {
+      fail(401, 'Open a workspace to continue.');
+    }
+
+    const docTable = personal ? 'personal_documents' : 'documents';
+    const shareTable = personal ? 'personal_shares' : 'shares';
     const query = (sql, ...params) => database.prepare(sql).bind(...params);
-    const accessSQL = `(owner = ? OR EXISTS (
-      SELECT 1 FROM shares WHERE workspace = documents.workspace
-        AND document_id = documents.id AND member = ?
+    const accessSQL = `(${docTable}.owner = ? OR EXISTS (
+      SELECT 1 FROM ${shareTable} WHERE workspace = ${docTable}.workspace
+        AND document_id = ${docTable}.id AND member = ?
     ))`;
 
     async function visible(id) {
-      const row = await query(`SELECT * FROM documents WHERE workspace = ? AND id = ? AND ${accessSQL}`,
+      const row = await query(`SELECT * FROM ${docTable} WHERE workspace = ? AND id = ? AND ${accessSQL}`,
         workspace, id, user, user).first();
       if (!row) fail(404, 'This document is unavailable to your profile.');
       return row;
     }
 
     async function create(fields) {
-      const row = await query(`INSERT INTO documents (workspace, id, owner, title, content, updated_at)
+      const row = await query(`INSERT INTO ${docTable} (workspace, id, owner, title, content, updated_at)
         VALUES (?, ?, ?, ?, ?, ?) RETURNING *`,
         workspace, crypto.randomUUID(), user, fields.title, JSON.stringify(fields.content), new Date().toISOString()).first();
       return json({ document: dto(row, user) }, 201);
     }
 
     if (route === '/api/documents' && method === 'GET') {
-      await query(`INSERT OR IGNORE INTO documents (workspace, id, owner, title, content, updated_at)
-        VALUES (?, 'welcome', 'alex', 'Launch brief', ?, ?)`, workspace, JSON.stringify(sample), new Date().toISOString()).run();
-      const rows = await query(`SELECT id, owner, title, version, updated_at FROM documents
+      if (!personal) {
+        await query(`INSERT OR IGNORE INTO documents (workspace, id, owner, title, content, updated_at)
+          VALUES (?, 'welcome', 'alex', 'Launch brief', ?, ?)`, workspace, JSON.stringify(sample), new Date().toISOString()).run();
+      }
+      const rows = await query(`SELECT id, owner, title, version, updated_at FROM ${docTable}
         WHERE workspace = ? AND ${accessSQL} ORDER BY updated_at DESC, id`, workspace, user, user).all();
-      return json({ documents: rows.results.map(row => dto(row, user, false)), people });
+      const visiblePeople = personal ? (await query(`SELECT DISTINCT members.id, members.name
+        FROM personal_members AS members JOIN personal_documents
+          ON members.workspace = personal_documents.workspace AND members.id = personal_documents.owner
+        WHERE personal_documents.workspace = ? AND ${accessSQL}`, workspace, user, user).all()).results : people;
+      return json({ documents: rows.results.map(row => dto(row, user, false)), people: visiblePeople });
     }
 
     if (route === '/api/documents' && method === 'POST') {
@@ -219,7 +239,7 @@ export async function api(request, database) {
       const title = titleOf(fields.title);
       const content = documentContent(fields.content);
       if (!Number.isSafeInteger(fields.version) || fields.version < 1) fail(422, 'A valid document version is required.');
-      const updated = await query(`UPDATE documents SET title = ?, content = ?, version = version + 1, updated_at = ?
+      const updated = await query(`UPDATE ${docTable} SET title = ?, content = ?, version = version + 1, updated_at = ?
         WHERE workspace = ? AND id = ? AND version = ? AND ${accessSQL} RETURNING *`,
         title, JSON.stringify(content), new Date().toISOString(), workspace, id, fields.version, user, user).first();
       if (!updated) {
@@ -231,6 +251,7 @@ export async function api(request, database) {
 
     if (sharing) {
       if (row.owner !== user) fail(403, 'Only the owner can manage access.');
+      if (personal) return await personalSharing(request, database, personal, id, authHelpers);
       if (method === 'PUT' || method === 'DELETE') {
         const { member } = await readJson(request);
         if (member === user || !people.some(person => person.id === member)) fail(422, 'Choose another demo profile.');
