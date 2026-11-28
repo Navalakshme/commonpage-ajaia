@@ -18,7 +18,7 @@ The **Email workspace** uses its own member, document, share, invitation, and se
 
 The owner supplies an email address and optional name. The server creates a random one-time invite, stores its hash, and returns the raw token once. The client puts the token in the URL fragment and can prefill an email draft. Redemption runs in a transaction that consumes the invite, grants editor access, and creates a browser session. Invites expire in seven days. Sessions use HttpOnly, SameSite cookies and expire in 30 days. Published HTTPS responses also mark the cookie Secure. A private sign-in link lets a member return on another device. Creating a new sign-in link replaces the previous link.
 
-Access is based on possession of the invitation link. The email assigned to the invitation is shown to the recipient. Mailbox verification and automatic email delivery are outside this slice. For a production deployment, verified sign-in and sender-managed invitations are the next priorities. The app intentionally retains the demo mode for reviewers.
+Access is based on possession of the invitation link. The email assigned to the invitation is shown to the recipient. Mailbox verification and automatic email delivery are outside this slice. The app retains the demo mode for reviewers.
 
 ## Deployment
 

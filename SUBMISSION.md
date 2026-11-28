@@ -4,11 +4,12 @@
 
 | Item | Location |
 | --- | --- |
-| Application source | `public/`, `server/`, `migrations/`, `scripts/`, and `package.json` |
+| Application source | `public/`, `server/`, `migrations/`, `drizzle/`, `scripts/`, and `package.json` |
 | Local setup and review steps | `README.md` |
 | Architecture and scope decisions | `ARCHITECTURE.md` |
 | AI workflow | `AI_WORKFLOW.md` |
-| Automated tests | `test/workspace.test.mjs` |
+| Automated tests | `test/` |
+| Vercel configuration | `vercel.json` |
 | Sample upload | `demo/Sprint_Checklist.md` |
 | Live product | See the delivery links below |
 | Walkthrough | `WALKTHROUGH_URL.txt` |
@@ -20,6 +21,6 @@ Use Alex Morgan as the document owner, Priya Shah as the invited editor, and Sam
 ## Delivery links
 
 - [Live Vercel app](https://commonpage-ajaia.vercel.app)
-- [Walkthrough of the seeded reviewer demo](https://share.descript.com/view/PMsm6msbm2S)
+- [Walkthrough video](https://share.descript.com/view/p5MyVnzlkvK)
 
-The README includes a separate email invitation flow. The original video demonstrates the seeded demo.
+The README and walkthrough cover both the seeded reviewer demo and email invitations.
